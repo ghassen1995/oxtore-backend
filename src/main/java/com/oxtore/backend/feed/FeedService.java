@@ -46,13 +46,22 @@ public class FeedService {
     /** Newest first. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> feed(Long userId) {
+        return feed(userId, false);
+    }
+
+    /**
+     * {@code publicOnly}: the "Tout" tab, i.e. the marketplace's public offers only (no source trade offers), with the
+     * same per-user likes and relations as the feed.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> feed(Long userId, boolean publicOnly) {
         StoreRelations.View view = storeRelations.forUser(userId);
         boolean mayRequest = view.activeRole() != null && StoreAccess.MANAGERS.contains(view.activeRole());
 
         // Public offers + everything the sources offer; a source's retail stock appears in both lists, hence the map.
         Map<Long, Stock> offers = new LinkedHashMap<>();
         stockRepository.findBySaleTypeIn(SaleType.SOLD_RETAIL).forEach(s -> offers.put(s.getId(), s));
-        view.sourceIds().forEach(id -> stockRepository.findByStore_Id(id).forEach(s -> offers.putIfAbsent(s.getId(), s)));
+        if (!publicOnly) view.sourceIds().forEach(id -> stockRepository.findByStore_Id(id).forEach(s -> offers.putIfAbsent(s.getId(), s)));
 
         List<Stock> visible = offers.values().stream()
                 .filter(s -> s.getProduct().getStatus() != ProductStatus.ARCHIVED)
@@ -137,6 +146,7 @@ public class FeedService {
         item.put("canRequestPartnership", canRequestPartnership);
         item.put("canOrder", canOrder);
         item.put("ownerBoutiqueId", store.getId());
+        item.put("boutiqueAddress", store.getLocation());
         item.put("ownerBoutique", owner);
         item.put("likes", (int) likes); // int, not long: longs are serialized as strings
         item.put("liked", liked);

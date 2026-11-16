@@ -1,6 +1,8 @@
 package com.oxtore.backend.staff.controller;
 
+import com.oxtore.backend.common.error.ApiException;
 import com.oxtore.backend.common.security.StoreAccess;
+import com.oxtore.backend.upload.ImageUrlResolver;
 import com.oxtore.backend.identity.entity.User;
 import com.oxtore.backend.identity.repository.IdentityRepository;
 import com.oxtore.backend.staff.DTOs.AddEmployeeRequest;
@@ -16,7 +18,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -32,6 +37,10 @@ public class EmployeeAdapterController {
     private final EmployeeMapper mapper;
     private final IdentityRepository identityRepository;
     private final StoreAccess storeAccess;
+    private final ImageUrlResolver imageUrlResolver;
+
+    /** Same alphabet as PublicIdGenerator (no I, L, O, 0, 1). */
+    private static final Pattern PUBLIC_ID = Pattern.compile("^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$");
 
     @Transactional(readOnly = true)
     @GetMapping
@@ -49,30 +58,57 @@ public class EmployeeAdapterController {
         return ResponseEntity.ok(Map.of("data", data, "meta", Map.of()));
     }
 
+    /**
+     * Adds an existing user to the team by the public id shown on their profile. Body {userPublicId, role}.
+     * 404 USER_NOT_FOUND for an unknown code, 409 ALREADY_MEMBER if they are already in the team.
+     */
     @PostMapping
     public ResponseEntity<EmployeeResponse> add(@PathVariable("boutiqueId") Long boutiqueId,
                                                 @RequestBody AddEmployeeRequest req, HttpServletRequest http) {
         Long addedBy = StoreAccess.currentUserId(http);
-        storeAccess.require(addedBy, boutiqueId, StoreAccess.MANAGERS);
+        storeAccess.requireOrPlatformAdmin(addedBy, boutiqueId, StoreAccess.MANAGERS);
+        if (req == null) throw ApiException.validation("userPublicId", "userPublicId is required");
         StaffRole role = EmployeeController.parseRole(req.role() == null ? "SELLER" : req.role());
-        StoreStaff saved = storeStaffService.addStaff(boutiqueId, req.userPublicId(), role, addedBy);
-        User user = identityRepository.findById(saved.getUserId()).orElse(null);
+        User user = findByPublicId(req.userPublicId(), "userPublicId");
+        if (storeStaffRepository.existsByStoreIdAndUserId(boutiqueId, user.getId())) {
+            throw ApiException.conflict("ALREADY_MEMBER", "This person is already in the team").at("userPublicId");
+        }
+        StoreStaff saved = storeStaffService.addStaff(boutiqueId, user.getId(), role, addedBy);
         return ResponseEntity.status(201).body(toResponse(saved, user));
     }
 
-    /** Finds a user by public id to add them; exposes email and phone, so HR rights are required. */
+    /**
+     * Finds a user by the public id shown on their profile (e.g. K7PQ2XAM; case, spaces and dashes are ignored).
+     * Answers {publicId, fullName, email, phone, avatar} only; 404 USER_NOT_FOUND for an unknown code,
+     * 400 VALIDATION_ERROR when the code can't be a public id. Managers of the boutique (or the platform admin).
+     */
     @GetMapping("/lookup/{publicId}")
-    public ResponseEntity<?> lookupUser(@PathVariable("boutiqueId") Long boutiqueId,
-                                        @PathVariable("publicId") String publicId, HttpServletRequest http) {
-        storeAccess.require(StoreAccess.currentUserId(http), boutiqueId, StoreAccess.MANAGERS);
-        return identityRepository.findByPublicId(publicId)
-                .map(u -> ResponseEntity.ok(Map.of(
-                        "publicId", u.getPublicId(),
-                        "fullName", u.getFirstName() + " " + u.getLastName(),
-                        "email", u.getEmail(),
-                        "phone", u.getPhoneNumber()
-                )))
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<Map<String, Object>> lookupUser(@PathVariable("boutiqueId") Long boutiqueId,
+                                                          @PathVariable("publicId") String publicId,
+                                                          HttpServletRequest http) {
+        storeAccess.requireOrPlatformAdmin(StoreAccess.currentUserId(http), boutiqueId, StoreAccess.MANAGERS);
+        User u = findByPublicId(publicId, "publicId");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("publicId", u.getPublicId());
+        body.put("fullName", fullName(u));
+        body.put("email", u.getEmail());
+        body.put("phone", u.getPhoneNumber());
+        body.put("avatar", imageUrlResolver.toPublicUrl(u.getAvatar()));
+        return ResponseEntity.ok(body);
+    }
+
+    private User findByPublicId(String raw, String field) {
+        String code = raw == null ? "" : raw.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+        if (!PUBLIC_ID.matcher(code).matches()) {
+            throw ApiException.validation(field, "A user code has 8 letters and digits, e.g. K7PQ2XAM");
+        }
+        return identityRepository.findByPublicId(code)
+                .orElseThrow(() -> ApiException.notFound("USER_NOT_FOUND", "No user with this code"));
+    }
+
+    private static String fullName(User u) {
+        return ((u.getFirstName() == null ? "" : u.getFirstName()) + " "
+                + (u.getLastName() == null ? "" : u.getLastName())).trim();
     }
 
     /** The mapper only knows StoreStaff; name/email/phone live on the User, so fill them in here. */
@@ -81,7 +117,7 @@ public class EmployeeAdapterController {
         if (user == null) return base;
         return new EmployeeResponse(
                 base.id(),
-                user.getFirstName() + " " + user.getLastName(),
+                fullName(user),
                 user.getEmail(),
                 user.getPhoneNumber(),
                 base.avatar(),

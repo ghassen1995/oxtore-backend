@@ -37,8 +37,13 @@ public class MarketplaceAdapterController {
 
     @GetMapping("/categories")
     public ResponseEntity<List<CategoryResponse>> getCategories() {
+        // slug is never empty: the app keys filters and translations on it.
         List<CategoryResponse> categories = categoryRepository.findAll().stream()
-                .map(c -> new CategoryResponse(c.getSlug(), c.getName(), c.getIcon(), c.getSlug()))
+                .map(c -> {
+                    String slug = slugOf(c.getSlug(), c.getName());
+                    return new CategoryResponse(slug, c.getName(), c.getIcon(), slug);
+                })
+                .filter(c -> !c.slug().isEmpty())
                 .toList();
         return ResponseEntity.ok(categories);
     }
@@ -79,6 +84,14 @@ public class MarketplaceAdapterController {
         return ResponseEntity.ok(toMarketplaceProductShape(stock, view));
     }
 
+    /** The stored slug, else one derived from the name ("Maison & Jardin" -> "maison-jardin"). */
+    static String slugOf(String slug, String name) {
+        if (slug != null && !slug.isBlank()) return slug.trim();
+        if (name == null) return "";
+        String ascii = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return ascii.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+    }
+
     private static boolean isVisible(Stock s, StoreRelations.View view) {
         if (s.getSaleType() != null && s.getSaleType().isRetail()) return true;
         String relation = view.relationTo(s.getStore().getId());
@@ -108,6 +121,7 @@ public class MarketplaceAdapterController {
         map.put("stock", stock.getQuantity());
         map.put("boutique", store.getStoreName());
         map.put("boutiqueId", store.getId());
+        map.put("boutiqueAddress", store.getLocation());
         map.put("transactionMode", stock.getTransactionMode() == TransactionMode.CONSIGNMENT ? "consignment" : "direct");
         map.put("relation", view.relationTo(store.getId()));
         map.put("canOrder", view.canOrder(stock));

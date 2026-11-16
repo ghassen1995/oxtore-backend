@@ -1,5 +1,7 @@
 package com.oxtore.backend.common.security;
 
+import com.oxtore.backend.identity.enums.UserRole;
+import com.oxtore.backend.identity.repository.IdentityRepository;
 import com.oxtore.backend.staff.entity.StoreStaff;
 import com.oxtore.backend.staff.enums.StaffRole;
 import com.oxtore.backend.staff.repository.StoreStaffRepository;
@@ -30,9 +32,22 @@ public class StoreAccess {
     public static final Set<StaffRole> OPERATIONS = EnumSet.of(StaffRole.MANAGER, StaffRole.SUPERVISOR);
 
     private final StoreStaffRepository storeStaffRepository;
+    private final IdentityRepository identityRepository;
 
-    public StoreAccess(StoreStaffRepository storeStaffRepository) {
+    public StoreAccess(StoreStaffRepository storeStaffRepository, IdentityRepository identityRepository) {
         this.storeStaffRepository = storeStaffRepository;
+        this.identityRepository = identityRepository;
+    }
+
+    /** Like {@link #require}, but the platform administrator (users.role = ADMIN) is always allowed. */
+    public void requireOrPlatformAdmin(Long userId, Long storeId, Set<StaffRole> roles) {
+        if (isPlatformAdmin(userId)) return;
+        require(userId, storeId, roles);
+    }
+
+    public boolean isPlatformAdmin(Long userId) {
+        return userId != null && identityRepository.findById(userId)
+                .map(u -> u.getRole() == UserRole.ADMIN).orElse(false);
     }
 
     public static Long currentUserId(HttpServletRequest request) {

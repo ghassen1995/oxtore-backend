@@ -24,13 +24,19 @@ public class FeedController {
     /**
      * Newest first. Pagination: {@code ?limit=N} returns the first N items and {@code nextCursor}; pass it back as
      * {@code ?cursor=...&limit=N} for the next page. {@code nextCursor} is null on the last page. Without
-     * {@code limit} the whole feed is returned (nextCursor null).
+     * {@code limit} the whole feed is returned (nextCursor null). {@code scope=all} ("Tout"): public offers only,
+     * the marketplace's list with likes and relations; default {@code scope=foryou} also has the sources' trade offers.
      */
     @GetMapping
     public ResponseEntity<Map<String, Object>> feed(@RequestParam(required = false) String cursor,
                                                     @RequestParam(required = false) Integer limit,
+                                                    @RequestParam(required = false) String scope,
                                                     HttpServletRequest http) {
-        List<Map<String, Object>> all = feedService.feed(StoreAccess.currentUserId(http));
+        boolean publicOnly = "all".equalsIgnoreCase(scope);
+        if (scope != null && !publicOnly && !"foryou".equalsIgnoreCase(scope)) {
+            throw ApiException.validation("scope", "scope must be all or foryou");
+        }
+        List<Map<String, Object>> all = feedService.feed(StoreAccess.currentUserId(http), publicOnly);
 
         int offset = 0;
         if (cursor != null && !cursor.isBlank()) {

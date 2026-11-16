@@ -235,24 +235,33 @@ public class BoutiqueAdapterController {
         return ResponseEntity.ok(Map.of("data", data, "meta", Map.of()));
     }
 
+    /**
+     * What the boutique {@code id} can source from its partners: every non-archived product of every boutique that
+     * has accepted {@code id} as a reseller (relation reseller = id, source = the partner), whatever its sale type
+     * or selling method, visible as soon as the request is accepted. Only the products a source owns are listed (not
+     * stock it got from its own sources). {data, meta: {total}}; the caller must work at {@code id}.
+     */
+    @Transactional(readOnly = true)
     @GetMapping("/{id}/network-products")
-    public ResponseEntity<Map<String, Object>> getNetworkProducts(@PathVariable("id") Long id) {
-        List<ResellerRelation> accepted = resellerRelationRepository
-                .findByResellerStore_IdAndStatus(id, ResellerRelationStatus.ACCEPTED);
+    public ResponseEntity<Map<String, Object>> getNetworkProducts(@PathVariable("id") Long id, HttpServletRequest http) {
+        Long userId = StoreAccess.currentUserId(http);
+        if (!storeAccess.isPlatformAdmin(userId)) storeAccess.requireMemberOfAll(userId, List.of(id));
 
-        List<Long> sourceStoreIds = accepted.stream()
+        List<Long> sourceStoreIds = resellerRelationRepository
+                .findByResellerStore_IdAndStatus(id, ResellerRelationStatus.ACCEPTED).stream()
                 .map(r -> r.getSourceStore().getId())
+                .distinct()
                 .toList();
 
-        List<Stock> stocks = sourceStoreIds.stream()
-                .flatMap(sid -> stockRepository
-                        .findByStore_IdAndSaleTypeInAndTransactionMode(sid, SaleType.SOLD_WHOLESALE, TransactionMode.CONSIGNMENT)
-                        .stream())
+        List<Map<String, Object>> data = sourceStoreIds.stream()
+                .flatMap(sid -> stockRepository.findByStore_Id(sid).stream())
                 .filter(s -> s.getProduct().getStatus() != ProductStatus.ARCHIVED)
+                .filter(s -> s.getProduct().getStoreId().equals(s.getStore().getId()))
+                .sorted(Comparator.comparing((Stock s) -> s.getStore().getStoreName())
+                        .thenComparing(s -> s.getProduct().getProductName()))
+                .map(this::toNetworkProductShape)
                 .toList();
-
-        List<Map<String, Object>> data = stocks.stream().map(this::toNetworkProductShape).toList();
-        return ResponseEntity.ok(Map.of("data", data, "meta", Map.of()));
+        return ResponseEntity.ok(Map.of("data", data, "meta", Map.of("total", data.size())));
     }
 
     private Map<String, Object> toNetworkProductShape(Stock stock) {
@@ -277,10 +286,11 @@ public class BoutiqueAdapterController {
         map.put("wholesalePrice", stock.getMarketPrice() != null ? stock.getMarketPrice() : BigDecimal.ZERO);
         map.put("wholesaleTiers", AngularProductShapeMapper.tiers(stock));
         map.put("isActive", true);
-        map.put("saleType", stock.getSaleType().apiValue());
-        map.put("transactionMode", "consignment");
+        map.put("saleType", stock.getSaleType() == null ? "retail" : stock.getSaleType().apiValue());
+        map.put("transactionMode", stock.getTransactionMode() == TransactionMode.CONSIGNMENT ? "consignment" : "direct");
         map.put("condition", p.getCondition().name().toLowerCase());
         map.put("createdAt", p.getCreatedAt());
+        map.put("boutiqueAddress", store.getLocation());
         map.put("ownerBoutique", ownerBoutique);
         map.put("stockItems", List.of(Map.of("quantity", stock.getQuantity(), "boutiqueId", store.getId())));
         return map;
