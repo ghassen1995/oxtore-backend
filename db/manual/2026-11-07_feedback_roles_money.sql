@@ -6,8 +6,9 @@
 --    appointed later by a manager is kept.
 UPDATE store_staff SET role = 'MANAGER' WHERE role = 'SUPERVISOR' AND added_by = user_id;
 
--- 2. Hibernate's check constraint on stock.sale_type predates BOTH ("Les deux").
+-- 2. Hibernate's check constraints on stock.sale_type / stock.transaction_mode predate BOTH ("Les deux" / "Tout").
 ALTER TABLE IF EXISTS stock DROP CONSTRAINT IF EXISTS stock_sale_type_check;
+ALTER TABLE IF EXISTS stock DROP CONSTRAINT IF EXISTS stock_transaction_mode_check;
 
 -- 3. Money in major units with 3 decimals (TND millimes). Widening never loses data.
 ALTER TABLE stock                ALTER COLUMN retail_price TYPE NUMERIC(15, 3);

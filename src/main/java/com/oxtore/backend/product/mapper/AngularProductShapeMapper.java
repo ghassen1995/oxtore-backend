@@ -57,7 +57,7 @@ public class AngularProductShapeMapper {
         map.put("isActive", p.getStatus() == ProductStatus.PUBLISHED);
         map.put("visibility", "public");
         map.put("saleType", stock != null && stock.getSaleType() != null ? stock.getSaleType().apiValue() : "retail");
-        map.put("transactionMode", stock != null && stock.getTransactionMode() == TransactionMode.CONSIGNMENT ? "consignment" : "direct");
+        map.put("transactionMode", TransactionMode.apiValueOf(stock == null ? null : stock.getTransactionMode()));
         map.put("condition", p.getCondition().name().toLowerCase());
         map.put("createdAt", p.getCreatedAt());
         map.put("updatedAt", p.getUpdatedAt());

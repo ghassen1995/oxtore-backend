@@ -177,7 +177,7 @@ public class SalesAdapterController {
         map.put("isActive", true);
         map.put("visibility", "public");
         map.put("saleType", stock.getSaleType() != null ? stock.getSaleType().name().toLowerCase() : "retail");
-        map.put("transactionMode", stock.getTransactionMode() == TransactionMode.CONSIGNMENT ? "consignment" : "direct");
+        map.put("transactionMode", TransactionMode.apiValueOf(stock.getTransactionMode()));
         map.put("condition", p.getCondition() != null ? p.getCondition().name().toLowerCase() : "new");
         map.put("createdAt", p.getCreatedAt());
         map.put("wholesaleTiers", List.of());

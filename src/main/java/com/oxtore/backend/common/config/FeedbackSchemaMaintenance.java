@@ -15,7 +15,8 @@ import java.util.List;
  *   <li>Boutique creators used to be added as SUPERVISOR; they are the boutique's MANAGER ("Gestionnaire"). Only rows
  *       a user added for themselves (the creation row, added_by = user_id) are touched, so SUPERVISOR ("Responsable
  *       des ventes") given later by a manager is kept.</li>
- *   <li>Hibernate's generated check constraint on stock.sale_type predates BOTH ("Les deux").</li>
+ *   <li>Hibernate's generated check constraints on stock.sale_type and stock.transaction_mode predate BOTH ("Les deux"
+ *       / "Tout").</li>
  *   <li>Money columns go to 3 decimals (TND millimes); only columns still at a smaller scale are altered.</li>
  * </ol>
  */
@@ -50,6 +51,7 @@ public class FeedbackSchemaMaintenance implements ApplicationRunner {
         if (creators > 0) log.info("Role migration: {} boutique creator(s) changed from SUPERVISOR to MANAGER", creators);
 
         jdbcTemplate.execute("ALTER TABLE IF EXISTS stock DROP CONSTRAINT IF EXISTS stock_sale_type_check");
+        jdbcTemplate.execute("ALTER TABLE IF EXISTS stock DROP CONSTRAINT IF EXISTS stock_transaction_mode_check");
 
         for (String[] c : MONEY_COLUMNS) {
             Integer scale = jdbcTemplate.query(

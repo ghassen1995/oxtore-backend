@@ -52,9 +52,9 @@ public class StoreRelations {
                     .filter(e -> SOURCE.equals(e.getValue())).map(Map.Entry::getKey).collect(Collectors.toSet());
         }
 
-        /** Direct-sale offers: anyone. Consignment offers: approved resellers of the offering boutique only. */
+        /** Direct-sale and "both" offers: anyone. Consignment-only offers: approved resellers of the offering boutique. */
         public boolean canOrder(Stock stock) {
-            if (stock.getTransactionMode() != TransactionMode.CONSIGNMENT) return true;
+            if (stock.getTransactionMode() == null || stock.getTransactionMode().allowsDirect()) return true;
             return SOURCE.equals(relationTo(stock.getStore().getId()));
         }
     }

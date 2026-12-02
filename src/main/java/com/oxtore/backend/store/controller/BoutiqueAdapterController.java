@@ -173,7 +173,7 @@ public class BoutiqueAdapterController {
     // ─── Products ──────────────────────────────────────────────────────
 
     /**
-     * Article creation by a MANAGER. {@code transactionMode} (direct | consignment) is mandatory; {@code saleType}
+     * Article creation by a MANAGER. {@code transactionMode} (direct | consignment | both) is mandatory; {@code saleType}
      * (retail | wholesale | both, default retail) is stored as sent. Wholesale / both need at least one tier with a
      * unit price above 0; their trade price is {@code wholesalePrice}, else the lowest tier price. Retail articles
      * keep no trade price or tiers.
@@ -287,7 +287,7 @@ public class BoutiqueAdapterController {
         map.put("wholesaleTiers", AngularProductShapeMapper.tiers(stock));
         map.put("isActive", true);
         map.put("saleType", stock.getSaleType() == null ? "retail" : stock.getSaleType().apiValue());
-        map.put("transactionMode", stock.getTransactionMode() == TransactionMode.CONSIGNMENT ? "consignment" : "direct");
+        map.put("transactionMode", TransactionMode.apiValueOf(stock.getTransactionMode()));
         map.put("condition", p.getCondition().name().toLowerCase());
         map.put("createdAt", p.getCreatedAt());
         map.put("boutiqueAddress", store.getLocation());

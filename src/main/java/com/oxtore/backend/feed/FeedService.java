@@ -116,7 +116,8 @@ public class FeedService {
 
     /** Wholesale or consignment: an offer for resellers rather than for the public. */
     private static boolean isTradeOffer(Stock stock) {
-        return stock.getSaleType() != SaleType.RETAIL || stock.getTransactionMode() == TransactionMode.CONSIGNMENT;
+        return stock.getSaleType() != SaleType.RETAIL
+                || (stock.getTransactionMode() != null && stock.getTransactionMode().allowsConsignment());
     }
 
     private Map<String, Object> toItem(Stock stock, String relation, boolean special, boolean canRequestPartnership,
@@ -140,11 +141,12 @@ public class FeedService {
         item.put("category", "all");
         item.put("condition", p.getCondition().name());
         item.put("saleType", stock.getSaleType() == null ? "retail" : stock.getSaleType().apiValue());
-        item.put("transactionMode", stock.getTransactionMode() == TransactionMode.CONSIGNMENT ? "consignment" : "direct");
+        item.put("transactionMode", TransactionMode.apiValueOf(stock.getTransactionMode()));
         item.put("special", special);
         item.put("relation", relation);
         item.put("canRequestPartnership", canRequestPartnership);
         item.put("canOrder", canOrder);
+        item.put("stock", stock.getQuantity());
         item.put("ownerBoutiqueId", store.getId());
         item.put("boutiqueAddress", store.getLocation());
         item.put("ownerBoutique", owner);

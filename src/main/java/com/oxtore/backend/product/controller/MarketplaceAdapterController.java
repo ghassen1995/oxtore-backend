@@ -122,7 +122,7 @@ public class MarketplaceAdapterController {
         map.put("boutique", store.getStoreName());
         map.put("boutiqueId", store.getId());
         map.put("boutiqueAddress", store.getLocation());
-        map.put("transactionMode", stock.getTransactionMode() == TransactionMode.CONSIGNMENT ? "consignment" : "direct");
+        map.put("transactionMode", TransactionMode.apiValueOf(stock.getTransactionMode()));
         map.put("relation", view.relationTo(store.getId()));
         map.put("canOrder", view.canOrder(stock));
         return map;

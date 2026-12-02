@@ -23,15 +23,16 @@ public final class ProductInputRules {
         };
     }
 
-    /** Mandatory: direct (Dropshipping) | consignment (Consignation). */
+    /** Mandatory: direct (Dropshipping) | consignment (Consignation) | both ("Tout"). */
     public static TransactionMode parseTransactionMode(Object raw) {
         String v = raw == null ? "" : String.valueOf(raw).trim().toLowerCase(Locale.ROOT);
         return switch (v) {
             case "direct" -> TransactionMode.DIRECT_SALE;
             case "consignment" -> TransactionMode.CONSIGNMENT;
+            case "both" -> TransactionMode.BOTH;
             case "" -> throw ApiException.validation("transactionMode",
-                    "Choose a selling method: direct (dropshipping) or consignment");
-            default -> throw ApiException.validation("transactionMode", "transactionMode must be direct or consignment");
+                    "Choose a selling method: direct (dropshipping), consignment or both");
+            default -> throw ApiException.validation("transactionMode", "transactionMode must be direct, consignment or both");
         };
     }
 
