@@ -173,8 +173,8 @@ public class BoutiqueAdapterController {
     // ─── Products ──────────────────────────────────────────────────────
 
     /**
-     * Article creation by a MANAGER. {@code transactionMode} (direct | consignment | both) is mandatory; {@code saleType}
-     * (retail | wholesale | both, default retail) is stored as sent. Wholesale / both need at least one tier with a
+     * Article creation by a MANAGER. {@code transactionMode} (direct | consignment | both, default direct) and
+     * {@code saleType} (retail | wholesale | both, default retail) are optional and stored as sent. Wholesale / both need at least one tier with a
      * unit price above 0; their trade price is {@code wholesalePrice}, else the lowest tier price. Retail articles
      * keep no trade price or tiers.
      */

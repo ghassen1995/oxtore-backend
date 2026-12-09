@@ -8,8 +8,11 @@ import java.util.Optional;
 
 /**
  * Currencies the app supports (same list as the app's currency.constants.ts), served by GET /api/config/currencies.
- * Amounts are always major units ({@code 32.000} TND = 32 DT); {@code decimals} is only for display and rounding.
- * {@code deliveryFee} is the flat fee per boutique order, used by checkout instead of the client's estimate.
+ * The app is Tunisia-only: this is a single-entry catalog so boutique create/update rejects anything but TND (see
+ * {@link com.oxtore.backend.store.controller.BoutiqueAdapterController#create}) and existing non-TND rows are fixed
+ * by {@link TndCurrencyMigration}. Amounts are always major units ({@code 32.000} TND = 32 DT); {@code decimals} is
+ * only for display and rounding. {@code deliveryFee} is the flat fee per boutique order, used by checkout instead
+ * of the client's estimate.
  */
 @Component
 public class CurrencyCatalog {
@@ -20,11 +23,6 @@ public class CurrencyCatalog {
     public record Currency(String code, String label, String symbol, int decimals, BigDecimal deliveryFee) {}
 
     private static final List<Currency> CURRENCIES = List.of(
-            new Currency("XOF", "Franc CFA (FCFA)", "FCFA", 0, new BigDecimal("1500")),
-            new Currency("EUR", "Euro", "€", 2, new BigDecimal("3")),
-            new Currency("USD", "Dollar US", "$", 2, new BigDecimal("3")),
-            new Currency("GNF", "Franc Guinéen", "GNF", 0, new BigDecimal("25000")),
-            new Currency("MAD", "Dirham Marocain", "MAD", 2, new BigDecimal("30")),
             new Currency("TND", "Dinar Tunisien", "DT", 3, new BigDecimal("7"))
     );
 
