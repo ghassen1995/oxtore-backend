@@ -37,6 +37,15 @@ public class Product {
     @Column(name = "product_name", nullable = false, length = 100)
     private String productName;
 
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "category", length = 100)
+    private String category;
+
+    @Column(name = "sku", length = 64)
+    private String sku;
+
     @Column(name = "store_id", nullable = false)
     private Long storeId;
 

@@ -184,6 +184,10 @@ public class BoutiqueAdapterController {
         storeAccess.require(StoreAccess.currentUserId(http), boutiqueId, StoreAccess.MANAGERS);
 
         String name = InputRules.text(str(body.get("name")), "name", "Name", 100, true);
+        String description = InputRules.text(str(body.get("description")), "description", "Description", 2000, false);
+        String category = InputRules.text(str(body.get("category")), "category", "Category", 100, false);
+        if (category == null) category = "all";
+        String sku = InputRules.text(str(body.get("sku")), "sku", "SKU", 64, false);
         SaleType saleType = ProductInputRules.parseSaleType(body.get("saleType"));
         TransactionMode transactionMode = ProductInputRules.parseTransactionMode(body.get("transactionMode"));
         BigDecimal price = money(body.get("price"), "price", true);
@@ -206,6 +210,9 @@ public class BoutiqueAdapterController {
         CreateProductRequest req = new CreateProductRequest(
                 mapCondition(body.get("condition")),
                 name,
+                description,
+                category,
+                sku,
                 UnitOfSale.PIECE,
                 ProductStatus.PUBLISHED,
                 boutiqueId,
@@ -276,8 +283,8 @@ public class BoutiqueAdapterController {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", p.getId());
         map.put("name", p.getProductName());
-        map.put("description", "");
-        map.put("category", "all");
+        map.put("description", p.getDescription() != null ? p.getDescription() : "");
+        map.put("category", p.getCategory() != null ? p.getCategory() : "all");
         map.put("images", images);
         map.put("ownerBoutiqueId", store.getId());
         map.put("cost", stock.getRetailPrice());

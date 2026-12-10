@@ -53,6 +53,15 @@ public final class ProductInputRules {
         return value;
     }
 
+    /** Trimmed free text, null when absent/blank; 400 VALIDATION_ERROR when longer than {@code max}. */
+    public static String text(Object raw, String field, int max) {
+        if (raw == null) return null;
+        String v = String.valueOf(raw).trim();
+        if (v.isEmpty()) return null;
+        if (v.length() > max) throw ApiException.validation(field, field + " is too long (max " + max + ")");
+        return v;
+    }
+
     public static int wholeNumber(Object raw, String field, int min) {
         int v;
         try {

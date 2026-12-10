@@ -10,6 +10,9 @@ import java.util.List;
 public record CreateProductRequest(
         ProductCondition condition,
         String productName,
+        String description,
+        String category,
+        String sku,
         UnitOfSale unitOfSale,
         ProductStatus status,
         Long storeId,

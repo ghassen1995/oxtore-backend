@@ -166,11 +166,11 @@ public class SalesAdapterController {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", p.getId());
         map.put("name", p.getProductName());
-        map.put("description", "");
-        map.put("category", "all");
+        map.put("description", p.getDescription() != null ? p.getDescription() : "");
+        map.put("category", p.getCategory() != null ? p.getCategory() : "all");
         map.put("images", images);
         map.put("ownerBoutiqueId", p.getStoreId());
-        map.put("sku", "");
+        map.put("sku", p.getSku() != null ? p.getSku() : "");
         map.put("cost", stock.getRetailPrice());
         map.put("price", stock.getRetailPrice());
         map.put("wholesalePrice", stock.getMarketPrice() != null ? stock.getMarketPrice() : BigDecimal.ZERO);

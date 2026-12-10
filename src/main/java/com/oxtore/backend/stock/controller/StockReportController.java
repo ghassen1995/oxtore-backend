@@ -60,7 +60,7 @@ public class StockReportController {
 
         Map<String, Object> product = new LinkedHashMap<>();
         product.put("name", p.getProductName());
-        product.put("sku", "");
+        product.put("sku", p.getSku() != null ? p.getSku() : "");
         product.put("image", imageUrlResolver.firstUrl(p));
 
         Map<String, Object> map = new LinkedHashMap<>();

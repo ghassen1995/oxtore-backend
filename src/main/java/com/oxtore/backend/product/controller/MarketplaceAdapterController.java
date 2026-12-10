@@ -108,12 +108,12 @@ public class MarketplaceAdapterController {
         map.put("id", p.getId());
         map.put("stockId", stock.getId());
         map.put("name", p.getProductName());
-        map.put("category", "all");
+        map.put("category", p.getCategory() != null ? p.getCategory() : "all");
         map.put("condition", p.getCondition().name());
         // The marketplace sells at the retail price; BOTH offers are shown as retail here.
         map.put("saleType", stock.getSaleType() == SaleType.WHOLESALE ? "WHOLESALE" : "RETAIL");
         map.put("saleMode", stock.getSaleType() == null ? "retail" : stock.getSaleType().apiValue());
-        map.put("description", "");
+        map.put("description", p.getDescription() != null ? p.getDescription() : "");
         map.put("image", images.isEmpty() ? "" : images.get(0));
         map.put("images", images);
         map.put("price", stock.getRetailPrice());

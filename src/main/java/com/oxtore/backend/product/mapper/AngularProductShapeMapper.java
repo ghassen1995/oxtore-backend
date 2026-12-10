@@ -45,11 +45,11 @@ public class AngularProductShapeMapper {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", p.getId());
         map.put("name", p.getProductName());
-        map.put("description", "");
-        map.put("category", "all");
+        map.put("description", p.getDescription() != null ? p.getDescription() : "");
+        map.put("category", p.getCategory() != null ? p.getCategory() : "all");
         map.put("images", imageUrlResolver.urls(p));
         map.put("ownerBoutiqueId", p.getStoreId());
-        map.put("sku", "");
+        map.put("sku", p.getSku() != null ? p.getSku() : "");
         map.put("cost", stock != null ? stock.getRetailPrice() : BigDecimal.ZERO);
         map.put("price", stock != null ? stock.getRetailPrice() : BigDecimal.ZERO);
         map.put("currency", CurrencyCatalog.orDefault(currency));

@@ -57,6 +57,16 @@ public class ProductAdapterService {
             }
             product.setProductName(name.trim());
         }
+        if (body.containsKey("description")) {
+            product.setDescription(ProductInputRules.text(body.get("description"), "description", 2000));
+        }
+        if (body.containsKey("category")) {
+            String category = ProductInputRules.text(body.get("category"), "category", 100);
+            product.setCategory(category == null ? "all" : category);
+        }
+        if (body.containsKey("sku")) {
+            product.setSku(ProductInputRules.text(body.get("sku"), "sku", 64));
+        }
         if (body.get("isActive") instanceof Boolean active) {
             product.setStatus(active ? ProductStatus.PUBLISHED : ProductStatus.DRAFT);
         }

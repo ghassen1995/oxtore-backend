@@ -138,7 +138,7 @@ public class FeedService {
         item.put("currency", CurrencyCatalog.orDefault(store.getCurrency()));
         item.put("wholesalePrice", special ? stock.getMarketPrice() : null);
         item.put("images", imageUrlResolver.urls(p));
-        item.put("category", "all");
+        item.put("category", p.getCategory() != null ? p.getCategory() : "all");
         item.put("condition", p.getCondition().name());
         item.put("saleType", stock.getSaleType() == null ? "retail" : stock.getSaleType().apiValue());
         item.put("transactionMode", TransactionMode.apiValueOf(stock.getTransactionMode()));
