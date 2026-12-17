@@ -54,6 +54,7 @@ public class AngularProductShapeMapper {
         map.put("price", stock != null ? stock.getRetailPrice() : BigDecimal.ZERO);
         map.put("currency", CurrencyCatalog.orDefault(currency));
         map.put("wholesalePrice", stock != null && stock.getMarketPrice() != null ? stock.getMarketPrice() : BigDecimal.ZERO);
+        if (stock != null && stock.getResellerMargin() != null) map.put("resellerMargin", stock.getResellerMargin());
         map.put("isActive", p.getStatus() == ProductStatus.PUBLISHED);
         map.put("visibility", "public");
         map.put("saleType", stock != null && stock.getSaleType() != null ? stock.getSaleType().apiValue() : "retail");

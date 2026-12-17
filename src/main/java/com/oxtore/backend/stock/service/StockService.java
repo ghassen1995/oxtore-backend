@@ -15,7 +15,7 @@ import java.util.List;
 public interface StockService {
     public Stock createStock(Long storeId, Long productId, Integer quantity,
                              SaleType saleType, TransactionMode transactionMode,
-                             BigDecimal retailPrice, BigDecimal marketPrice,
+                             BigDecimal retailPrice, BigDecimal marketPrice, BigDecimal resellerMargin,
                              CommissionRuleRequest commissionRuleRequest,
                              List<WholesalePriceTierRequest> wholesalePriceTierRequests,
                              Long sourceSupplyRequestId);

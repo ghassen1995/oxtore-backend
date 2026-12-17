@@ -42,7 +42,7 @@ public class StockServiceImpl implements StockService {
     @Transactional
     public Stock createStock(Long storeId, Long productId, Integer quantity,
                              SaleType saleType, TransactionMode transactionMode,
-                             BigDecimal retailPrice, BigDecimal marketPrice,
+                             BigDecimal retailPrice, BigDecimal marketPrice, BigDecimal resellerMargin,
                              CommissionRuleRequest commissionRuleRequest,
                              List<WholesalePriceTierRequest> wholesalePriceTierRequests,
                              Long sourceSupplyRequestId) {
@@ -66,6 +66,7 @@ public class StockServiceImpl implements StockService {
                 .transactionMode(transactionMode)
                 .retailPrice(retailPrice)
                 .marketPrice(marketPrice)
+                .resellerMargin(resellerMargin)
                 .sourceSupplyRequestId(sourceSupplyRequestId)
                 .build();
 

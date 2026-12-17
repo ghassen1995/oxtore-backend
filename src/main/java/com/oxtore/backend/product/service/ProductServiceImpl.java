@@ -70,6 +70,7 @@ public class ProductServiceImpl implements ProductService {
                 request.transactionMode(),
                 request.sellingPrice(),
                 request.marketPrice(),
+                request.resellerMargin(),
                 request.commissionRule(),          // CommissionRuleRequest — DTO, unmapped
                 request.wholesalePriceTiers(),      // List<WholesalePriceTierRequest> — DTO, unmapped
                 null

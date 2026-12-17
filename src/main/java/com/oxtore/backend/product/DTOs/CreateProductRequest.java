@@ -21,6 +21,8 @@ public record CreateProductRequest(
         TransactionMode transactionMode,
         BigDecimal sellingPrice,
         BigDecimal marketPrice,
+        /** Dropshipping only; null otherwise — see Stock.resellerMargin. */
+        BigDecimal resellerMargin,
         Integer initialStock,
         CommissionRuleRequest commissionRule,
         List<WholesalePriceTierRequest> wholesalePriceTiers

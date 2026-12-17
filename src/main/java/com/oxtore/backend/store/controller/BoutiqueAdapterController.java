@@ -195,7 +195,10 @@ public class BoutiqueAdapterController {
 
         List<WholesalePriceTierRequest> tiers = List.of();
         BigDecimal tradePrice = null;
-        if (saleType.isWholesale()) {
+        // Dropshipping has no real wholesale price or quantity tiers yet — a single reseller-margin value
+        // takes their place, and its own rules (whether it needs tiers, percentage vs. flat amount) are
+        // still being confirmed with the client, so nothing is required here for now.
+        if (saleType.isWholesale() && transactionMode != TransactionMode.DROPSHIPPING) {
             tiers = parseWholesaleTiers(body.get("wholesaleTiers"));
             if (tiers.stream().noneMatch(t -> t.unitPrice().signum() > 0)) {
                 throw ApiException.validation("wholesaleTiers",
@@ -206,6 +209,8 @@ public class BoutiqueAdapterController {
                     : tiers.stream().map(WholesalePriceTierRequest::unitPrice).filter(p -> p.signum() > 0)
                     .min(Comparator.naturalOrder()).orElse(null);
         }
+        BigDecimal resellerMargin = transactionMode == TransactionMode.DROPSHIPPING
+                ? money(body.get("resellerMargin"), "resellerMargin", false) : null;
 
         CreateProductRequest req = new CreateProductRequest(
                 mapCondition(body.get("condition")),
@@ -222,6 +227,7 @@ public class BoutiqueAdapterController {
                 transactionMode,
                 price,
                 tradePrice,
+                resellerMargin,
                 initialStock,
                 null,
                 tiers
@@ -291,6 +297,7 @@ public class BoutiqueAdapterController {
         map.put("price", stock.getRetailPrice());
         map.put("currency", CurrencyCatalog.orDefault(store.getCurrency()));
         map.put("wholesalePrice", stock.getMarketPrice() != null ? stock.getMarketPrice() : BigDecimal.ZERO);
+        if (stock.getResellerMargin() != null) map.put("resellerMargin", stock.getResellerMargin());
         map.put("wholesaleTiers", AngularProductShapeMapper.tiers(stock));
         map.put("isActive", true);
         map.put("saleType", stock.getSaleType() == null ? "retail" : stock.getSaleType().apiValue());

@@ -49,6 +49,14 @@ public class Stock {
     @Column(name = "market_price", precision = 15, scale = 3)
     private BigDecimal marketPrice;
 
+    /**
+     * Dropshipping only: the reseller's profit margin the product owner sets, in place of a wholesale
+     * price. A single value, not yet tied to quantity tiers — exact rules (percentage vs. flat amount,
+     * whether it needs tiers) are still being confirmed with the client.
+     */
+    @Column(name = "reseller_margin", precision = 15, scale = 3)
+    private BigDecimal resellerMargin;
+
     @Column(name = "retail_price", precision = 15, scale = 3)
     private BigDecimal retailPrice;
 

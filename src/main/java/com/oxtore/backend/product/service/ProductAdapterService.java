@@ -6,6 +6,7 @@ import com.oxtore.backend.product.entity.WholesalePriceTier;
 import com.oxtore.backend.product.entity.Product;
 import com.oxtore.backend.product.entity.ProductImage;
 import com.oxtore.backend.product.enums.ProductStatus;
+import com.oxtore.backend.product.enums.TransactionMode;
 import com.oxtore.backend.product.repository.ProductRepository;
 import com.oxtore.backend.staff.entity.StoreStaff;
 import com.oxtore.backend.staff.enums.StaffRole;
@@ -72,7 +73,8 @@ public class ProductAdapterService {
         }
         boolean touchesStock = (body.containsKey("price") && body.get("price") != null)
                 || body.containsKey("saleType") || body.containsKey("transactionMode")
-                || body.containsKey("wholesalePrice") || body.containsKey("wholesaleTiers");
+                || body.containsKey("wholesalePrice") || body.containsKey("wholesaleTiers")
+                || body.containsKey("resellerMargin");
         if (touchesStock) {
             Stock ownStock = stockRepository.findByProduct_IdAndStore_Id(product.getId(), product.getStoreId())
                     .orElseThrow(() -> new EntityNotFoundException("Stock not found for product " + productId));
@@ -98,10 +100,21 @@ public class ProductAdapterService {
         if (body.containsKey("transactionMode")) {
             stock.setTransactionMode(ProductInputRules.parseTransactionMode(body.get("transactionMode")));
         }
+        if (body.containsKey("resellerMargin")) {
+            stock.setResellerMargin(ProductInputRules.money(body.get("resellerMargin"), "resellerMargin", false));
+        }
 
         if (!stock.getSaleType().isWholesale()) {
             stock.setMarketPrice(null);
             stock.getWholesalePriceTiers().clear();
+            return;
+        }
+        // Dropshipping has no real wholesale price or quantity tiers yet — a single reseller-margin value
+        // (handled above) takes their place, and its own rules are still being confirmed with the client,
+        // so tiers are neither required nor managed here for now.
+        if (stock.getTransactionMode() == TransactionMode.DROPSHIPPING) {
+            stock.getWholesalePriceTiers().clear();
+            stock.setMarketPrice(null);
             return;
         }
         if (body.containsKey("wholesaleTiers")) {
