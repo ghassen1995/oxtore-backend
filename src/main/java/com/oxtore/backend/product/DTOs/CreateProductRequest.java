@@ -19,6 +19,7 @@ public record CreateProductRequest(
         List<ProductImageRequest> images,
         SaleType saleType,
         TransactionMode transactionMode,
+        boolean isPublic,
         BigDecimal sellingPrice,
         BigDecimal marketPrice,
         /** Dropshipping only; null otherwise — see Stock.resellerMargin. */

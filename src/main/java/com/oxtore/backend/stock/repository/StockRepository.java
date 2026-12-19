@@ -31,6 +31,10 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
 
     List<Stock> findByProduct_Id(Long productId);
 
+    /** Dropshipping offers of given stores — used to surface them to approved resellers outside the usual
+     *  retail/both listing, since dropshipping is wholesale-only and otherwise excluded from it. */
+    List<Stock> findByStore_IdInAndTransactionMode(java.util.Collection<Long> storeIds, TransactionMode transactionMode);
+
     /** Items a store offers: its stock rows whose product isn't archived. */
     @Query("select count(s) from Stock s where s.store.id = :storeId and s.product.status <> com.oxtore.backend.product.enums.ProductStatus.ARCHIVED")
     long countActiveByStoreId(@Param("storeId") Long storeId);

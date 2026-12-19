@@ -190,6 +190,9 @@ public class BoutiqueAdapterController {
         String sku = InputRules.text(str(body.get("sku")), "sku", "SKU", 64, false);
         SaleType saleType = ProductInputRules.parseSaleType(body.get("saleType"));
         TransactionMode transactionMode = ProductInputRules.parseTransactionMode(body.get("transactionMode"));
+        ProductInputRules.requireCompatible(saleType, transactionMode);
+        boolean isPublic = !"private".equalsIgnoreCase(str(body.get("visibility")))
+                && transactionMode != TransactionMode.DROPSHIPPING;
         BigDecimal price = money(body.get("price"), "price", true);
         int initialStock = body.get("stock") == null ? 0 : ProductInputRules.wholeNumber(body.get("stock"), "stock", 0);
 
@@ -225,6 +228,7 @@ public class BoutiqueAdapterController {
                 productImageInput.parse(body.get("images")),
                 saleType,
                 transactionMode,
+                isPublic,
                 price,
                 tradePrice,
                 resellerMargin,
@@ -270,6 +274,9 @@ public class BoutiqueAdapterController {
                 .flatMap(sid -> stockRepository.findByStore_Id(sid).stream())
                 .filter(s -> s.getProduct().getStatus() != ProductStatus.ARCHIVED)
                 .filter(s -> s.getProduct().getStoreId().equals(s.getStore().getId()))
+                // Sale-type/selling-method matrix: a direct sale is always retail-only and has no reseller
+                // angle at all (it's never dropshipping or consignment), so it has nothing to offer here.
+                .filter(s -> s.getSaleType() != null && s.getSaleType().isWholesale())
                 .sorted(Comparator.comparing((Stock s) -> s.getStore().getStoreName())
                         .thenComparing(s -> s.getProduct().getProductName()))
                 .map(this::toNetworkProductShape)
@@ -298,6 +305,7 @@ public class BoutiqueAdapterController {
         map.put("currency", CurrencyCatalog.orDefault(store.getCurrency()));
         map.put("wholesalePrice", stock.getMarketPrice() != null ? stock.getMarketPrice() : BigDecimal.ZERO);
         if (stock.getResellerMargin() != null) map.put("resellerMargin", stock.getResellerMargin());
+        map.put("visibility", stock.isPublicListing() ? "public" : "private");
         map.put("wholesaleTiers", AngularProductShapeMapper.tiers(stock));
         map.put("isActive", true);
         map.put("saleType", stock.getSaleType() == null ? "retail" : stock.getSaleType().apiValue());

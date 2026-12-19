@@ -72,6 +72,17 @@ public class Stock {
     @Enumerated(EnumType.STRING)
     TransactionMode transactionMode;
 
+    /**
+     * Visibility of this listing, by the sale-type/selling-method matrix (addendum 2026-12-19): direct-sale
+     * private is staff only, consignment private is staff + approved resellers, dropshipping is always
+     * private regardless of this flag. Defaults true so stock created before this column existed stays
+     * visible exactly as it always was. Named {@code publicListing} (not {@code isPublic}) so Lombok's
+     * getter is unambiguous: {@code isPublicListing()}.
+     */
+    @Column(name = "is_public", nullable = false)
+    @Builder.Default
+    private boolean publicListing = true;
+
     @PrePersist
     private void prePersist() {
         this.createdAt = LocalDateTime.now();

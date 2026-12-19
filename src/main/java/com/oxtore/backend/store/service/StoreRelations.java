@@ -52,10 +52,39 @@ public class StoreRelations {
                     .filter(e -> SOURCE.equals(e.getValue())).map(Map.Entry::getKey).collect(Collectors.toSet());
         }
 
-        /** Direct-sale and "both" offers: anyone. Consignment-only offers: approved resellers of the offering boutique. */
+        /**
+         * Sale-type / selling-method matrix (client addendum 2026-12-19). A direct sale is public → staff
+         * only; private → staff only too, i.e. never a reseller concern. Consignment is public → everyone;
+         * private → staff + approved resellers. Dropshipping is always private, visible only to staff and
+         * approved resellers, never shown to ordinary customers. {@code BOTH} ("Gros & Détail") is still
+         * unsettled with the client, so for now it's treated like consignment.
+         */
+        public boolean isVisible(Stock stock) {
+            String relation = relationTo(stock.getStore().getId());
+            boolean isOwn = OWN.equals(relation);
+            boolean isSource = SOURCE.equals(relation);
+            TransactionMode mode = stock.getTransactionMode();
+            if (mode == TransactionMode.DROPSHIPPING) return isOwn || isSource;
+            if (stock.isPublicListing()) return true;
+            if (mode == TransactionMode.CONSIGNMENT || mode == TransactionMode.BOTH) return isOwn || isSource;
+            return isOwn; // DIRECT_SALE (or unset), private: staff only
+        }
+
+        /**
+         * Whether the viewer may buy this offer through the ordinary cart/checkout flow. Dropshipping is
+         * never bought this way (a reseller adds it to their own boutique instead — see the "add to my
+         * boutique" workflow). Public offers: anyone, direct sale or consignment alike. Private: a direct
+         * sale is staff only (never customer checkout, however it was reached); consignment is only an
+         * approved reseller of the offering boutique.
+         */
         public boolean canOrder(Stock stock) {
-            if (stock.getTransactionMode() == null || stock.getTransactionMode().allowsDirect()) return true;
-            return SOURCE.equals(relationTo(stock.getStore().getId()));
+            TransactionMode mode = stock.getTransactionMode();
+            if (mode == TransactionMode.DROPSHIPPING) return false;
+            if (stock.isPublicListing()) return true;
+            if (mode == TransactionMode.CONSIGNMENT || mode == TransactionMode.BOTH) {
+                return SOURCE.equals(relationTo(stock.getStore().getId()));
+            }
+            return false; // DIRECT_SALE, private: staff only, never bought through checkout
         }
     }
 

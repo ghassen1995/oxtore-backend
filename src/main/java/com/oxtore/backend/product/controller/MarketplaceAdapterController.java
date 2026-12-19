@@ -49,15 +49,22 @@ public class MarketplaceAdapterController {
     }
 
     /**
-     * Public offers (retail or "both"). Each item carries {@code relation} (its boutique's relation to the caller's
-     * active boutique) and {@code canOrder} (false for consignment offers when the caller isn't an approved reseller).
+     * Public offers (retail or "both"), plus dropshipping offers of the caller's accepted sources (dropshipping
+     * is wholesale-only, so it would otherwise never reach this retail/both listing). Each item carries
+     * {@code relation} (its boutique's relation to the caller's active boutique) and {@code canOrder} (false for
+     * consignment offers when the caller isn't an approved reseller, always false for dropshipping).
      */
     @Transactional(readOnly = true)
     @GetMapping("/products")
     public ResponseEntity<Map<String, Object>> getMarketplaceProducts(HttpServletRequest http) {
         StoreRelations.View view = storeRelations.forUser(StoreAccess.currentUserId(http));
-        List<Map<String, Object>> data = stockRepository.findBySaleTypeIn(SaleType.SOLD_RETAIL).stream()
+        Map<Long, Stock> byId = new LinkedHashMap<>();
+        stockRepository.findBySaleTypeIn(SaleType.SOLD_RETAIL).forEach(s -> byId.put(s.getId(), s));
+        stockRepository.findByStore_IdInAndTransactionMode(view.sourceIds(), TransactionMode.DROPSHIPPING)
+                .forEach(s -> byId.putIfAbsent(s.getId(), s));
+        List<Map<String, Object>> data = byId.values().stream()
                 .filter(s -> s.getProduct().getStatus() != ProductStatus.ARCHIVED)
+                .filter(view::isVisible)
                 .map(s -> toMarketplaceProductShape(s, view))
                 .toList();
         return ResponseEntity.ok(Map.of("data", data, "meta", Map.of("total", data.size())));
@@ -77,7 +84,7 @@ public class MarketplaceAdapterController {
         Stock stock = stockRepository.findByProduct_Id(productId).stream()
                 .filter(s -> s.getProduct().getStatus() != ProductStatus.ARCHIVED)
                 .filter(s -> boutiqueId == null || s.getStore().getId().equals(boutiqueId))
-                .filter(s -> isVisible(s, view))
+                .filter(view::isVisible)
                 .min(Comparator.comparing((Stock s) -> !s.getStore().getId().equals(s.getProduct().getStoreId()))
                         .thenComparing(Stock::getId))
                 .orElseThrow(() -> ApiException.notFound("PRODUCT_NOT_FOUND", "Product not found"));
@@ -90,12 +97,6 @@ public class MarketplaceAdapterController {
         if (name == null) return "";
         String ascii = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
         return ascii.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
-    }
-
-    private static boolean isVisible(Stock s, StoreRelations.View view) {
-        if (s.getSaleType() != null && s.getSaleType().isRetail()) return true;
-        String relation = view.relationTo(s.getStore().getId());
-        return StoreRelations.OWN.equals(relation) || StoreRelations.SOURCE.equals(relation);
     }
 
     private Map<String, Object> toMarketplaceProductShape(Stock stock, StoreRelations.View view) {

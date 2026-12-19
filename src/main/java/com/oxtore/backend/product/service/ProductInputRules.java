@@ -36,6 +36,23 @@ public final class ProductInputRules {
         };
     }
 
+    /**
+     * The sale-type / selling-method matrix (client addendum 2026-12-19): retail-only articles may only be a
+     * direct sale; wholesale (or wholesale-and-retail) articles may only be dropshipping or consignment, never
+     * a direct sale. {@code SaleType.BOTH} ("Gros & Détail") is left unconstrained for now — its rules are
+     * still being worked out with the client, so nothing is rejected for it here.
+     */
+    public static void requireCompatible(SaleType saleType, TransactionMode mode) {
+        if (saleType == SaleType.RETAIL && mode != TransactionMode.DIRECT_SALE) {
+            throw ApiException.validation("transactionMode",
+                    "A retail-only article must be a direct sale (dropshipping and consignment need wholesale)");
+        }
+        if (saleType == SaleType.WHOLESALE && mode == TransactionMode.DIRECT_SALE) {
+            throw ApiException.validation("transactionMode",
+                    "A wholesale article can't be a direct sale (pick dropshipping or consignment)");
+        }
+    }
+
     /** Major units ("32.000" or 32 = 32 DT), never minor units; null when absent and not required. */
     public static BigDecimal money(Object raw, String field, boolean required) {
         if (raw == null || (raw instanceof String s && s.isBlank())) {

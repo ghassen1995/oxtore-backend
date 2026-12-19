@@ -41,7 +41,7 @@ public class StockServiceImpl implements StockService {
     @Override
     @Transactional
     public Stock createStock(Long storeId, Long productId, Integer quantity,
-                             SaleType saleType, TransactionMode transactionMode,
+                             SaleType saleType, TransactionMode transactionMode, boolean isPublic,
                              BigDecimal retailPrice, BigDecimal marketPrice, BigDecimal resellerMargin,
                              CommissionRuleRequest commissionRuleRequest,
                              List<WholesalePriceTierRequest> wholesalePriceTierRequests,
@@ -64,6 +64,7 @@ public class StockServiceImpl implements StockService {
                 .quantity(quantity)
                 .saleType(saleType)
                 .transactionMode(transactionMode)
+                .publicListing(isPublic)
                 .retailPrice(retailPrice)
                 .marketPrice(marketPrice)
                 .resellerMargin(resellerMargin)

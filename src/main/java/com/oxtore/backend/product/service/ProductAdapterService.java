@@ -74,7 +74,7 @@ public class ProductAdapterService {
         boolean touchesStock = (body.containsKey("price") && body.get("price") != null)
                 || body.containsKey("saleType") || body.containsKey("transactionMode")
                 || body.containsKey("wholesalePrice") || body.containsKey("wholesaleTiers")
-                || body.containsKey("resellerMargin");
+                || body.containsKey("resellerMargin") || body.containsKey("visibility");
         if (touchesStock) {
             Stock ownStock = stockRepository.findByProduct_IdAndStore_Id(product.getId(), product.getStoreId())
                     .orElseThrow(() -> new EntityNotFoundException("Stock not found for product " + productId));
@@ -100,8 +100,15 @@ public class ProductAdapterService {
         if (body.containsKey("transactionMode")) {
             stock.setTransactionMode(ProductInputRules.parseTransactionMode(body.get("transactionMode")));
         }
+        ProductInputRules.requireCompatible(stock.getSaleType(), stock.getTransactionMode());
         if (body.containsKey("resellerMargin")) {
             stock.setResellerMargin(ProductInputRules.money(body.get("resellerMargin"), "resellerMargin", false));
+        }
+        // Dropshipping is always private, whatever visibility was sent (same rule as creation).
+        if (stock.getTransactionMode() == TransactionMode.DROPSHIPPING) {
+            stock.setPublicListing(false);
+        } else if (body.containsKey("visibility")) {
+            stock.setPublicListing(!"private".equalsIgnoreCase(String.valueOf(body.get("visibility"))));
         }
 
         if (!stock.getSaleType().isWholesale()) {

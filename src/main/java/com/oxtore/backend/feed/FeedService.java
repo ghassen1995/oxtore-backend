@@ -65,6 +65,7 @@ public class FeedService {
 
         List<Stock> visible = offers.values().stream()
                 .filter(s -> s.getProduct().getStatus() != ProductStatus.ARCHIVED)
+                .filter(view::isVisible)
                 .sorted(Comparator.comparing(Stock::getCreatedAt, Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder())))
                 .toList();
 

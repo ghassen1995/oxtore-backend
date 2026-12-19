@@ -68,6 +68,7 @@ public class ProductServiceImpl implements ProductService {
                 request.initialStock(),
                 request.saleType(),
                 request.transactionMode(),
+                request.isPublic(),
                 request.sellingPrice(),
                 request.marketPrice(),
                 request.resellerMargin(),

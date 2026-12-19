@@ -149,6 +149,7 @@ public class SupplyRequestServiceImpl implements SupplyRequestService {
                         // whatever terms the source stock was created with (consignment / wholesale).
                         SaleType.RETAIL,
                         TransactionMode.DIRECT_SALE,
+                        true,
                         sourceStock.getRetailPrice(),
                         null,
                         null,
