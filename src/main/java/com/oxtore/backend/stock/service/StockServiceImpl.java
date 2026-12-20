@@ -99,6 +99,12 @@ public class StockServiceImpl implements StockService {
         }
     }
 
+    /**
+     * A dropshipping-linked stock (see {@link Stock#getDropshippingSource()}) holds no quantity of its own: the
+     * sale is recorded against the reseller's own stock (so it shows in their sales history and prices at
+     * their margin-inclusive retail price), but the quantity actually taken is the source's, row-locked the
+     * same way a non-linked sale locks its own row.
+     */
     @Override
     @org.springframework.transaction.annotation.Transactional
     public StockActivity recordSale(Long stockId, Integer quantitySold, Long soldBy) {
@@ -107,19 +113,27 @@ public class StockServiceImpl implements StockService {
         }
         Stock stock = stockRepository.findByIdForUpdate(stockId)
                 .orElseThrow(() -> new EntityNotFoundException("Stock not found: " + stockId));
-        if (stock.getQuantity() < quantitySold) {
-            throw new InsufficientStockException(stockId, stock.getQuantity(), quantitySold);
+        Stock quantityHolder = stock.getDropshippingSource() != null
+                ? stockRepository.findByIdForUpdate(stock.getDropshippingSource().getId())
+                        .orElseThrow(() -> new EntityNotFoundException(
+                                "Source stock not found: " + stock.getDropshippingSource().getId()))
+                : stock;
+        if (quantityHolder.getQuantity() < quantitySold) {
+            throw new InsufficientStockException(quantityHolder.getId(), quantityHolder.getQuantity(), quantitySold);
         }
 
-        stock.setQuantity(stock.getQuantity() - quantitySold);
-        stockRepository.save(stock);
+        quantityHolder.setQuantity(quantityHolder.getQuantity() - quantitySold);
+        stockRepository.save(quantityHolder);
 
+        // Dropshipping sales never make the reseller owe the source (it's the other way around — the source
+        // owes the reseller their margin, tracked separately, not through settlementStatus/StockActivity).
         StockActivity activity = StockActivity.builder()
                 .stock(stock)
                 .quantitySold(quantitySold)
                 .unitPrice(stock.getRetailPrice())
                 .soldBy(soldBy)
-                .settlementStatus(owesSource(stock) ? SettlementStatus.UNSETTLED : SettlementStatus.SETTLED)
+                .settlementStatus(stock.getDropshippingSource() == null && owesSource(stock)
+                        ? SettlementStatus.UNSETTLED : SettlementStatus.SETTLED)
                 .build();
         return stockActivityRepository.save(activity);
     }

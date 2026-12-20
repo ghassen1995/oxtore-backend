@@ -83,6 +83,22 @@ public class Stock {
     @Builder.Default
     private boolean publicListing = true;
 
+    /**
+     * Set only on a reseller's own copy of a dropshipping product ("add to my boutique" — not built through
+     * {@code SupplyRequest}/{@code confirmArrival}, which physically moves quantity). No stock is transferred:
+     * this stock's own {@code quantity} column is unused (left 0) and {@link #getAvailableQuantity()} reads
+     * the source's instead, so every reseller carrying the same source product shares one live number.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "dropshipping_source_stock_id")
+    private Stock dropshippingSource;
+
+    /** This stock's own quantity, except a dropshipping-linked copy, which always reflects its source's. */
+    @Transient
+    public Integer getAvailableQuantity() {
+        return dropshippingSource != null ? dropshippingSource.getQuantity() : quantity;
+    }
+
     @PrePersist
     private void prePersist() {
         this.createdAt = LocalDateTime.now();

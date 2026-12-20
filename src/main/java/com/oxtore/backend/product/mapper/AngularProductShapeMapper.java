@@ -31,6 +31,7 @@ public class AngularProductShapeMapper {
     private final ImageUrlResolver imageUrlResolver;
     private final StoreRepository storeRepository;
 
+    /** The product as carried by its own owner store. */
     public Map<String, Object> toShape(Product p) {
         Stock stock = null;
         try {
@@ -38,6 +39,12 @@ public class AngularProductShapeMapper {
         } catch (EntityNotFoundException ignored) {
             // no stock row yet for this product/store pair
         }
+        return toShape(p, stock);
+    }
+
+    /** The product as carried by a specific stock row — e.g. a reseller's own dropshipping listing, which
+     *  lives at a different store than the product's owner. */
+    public Map<String, Object> toShape(Product p, Stock stock) {
         String currency = stock != null
                 ? stock.getStore().getCurrency()
                 : storeRepository.findById(p.getStoreId()).map(s -> s.getCurrency()).orElse(null);
@@ -66,11 +73,11 @@ public class AngularProductShapeMapper {
         map.put("commissions", List.of());
         map.put("stock", stock != null
                 ? List.of(Map.of(
-                "quantity", stock.getQuantity(),
-                "available", stock.getQuantity(),
+                "quantity", stock.getAvailableQuantity(),
+                "available", stock.getAvailableQuantity(),
                 "safetyStock", 0,
                 "reorderLevel", 0,
-                "status", stock.getQuantity() > 0 ? "in_stock" : "out_of_stock"))
+                "status", stock.getAvailableQuantity() > 0 ? "in_stock" : "out_of_stock"))
                 : List.of());
         return map;
     }

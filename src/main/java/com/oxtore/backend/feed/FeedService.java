@@ -81,7 +81,7 @@ public class FeedService {
             String relation = view.relationTo(stock.getStore().getId());
             boolean special = StoreRelations.SOURCE.equals(relation) && isTradeOffer(stock);
             return toItem(stock, relation, special, mayRequest && StoreRelations.NONE.equals(relation),
-                    view.canOrder(stock),
+                    view.canOrder(stock), view.activeStoreId(),
                     likeCounts.getOrDefault(stock.getProduct().getId(), 0L), liked.contains(stock.getProduct().getId()));
         }).toList();
     }
@@ -122,7 +122,7 @@ public class FeedService {
     }
 
     private Map<String, Object> toItem(Stock stock, String relation, boolean special, boolean canRequestPartnership,
-                                       boolean canOrder, long likes, boolean liked) {
+                                       boolean canOrder, Long viewerStoreId, long likes, boolean liked) {
         Product p = stock.getProduct();
         Store store = stock.getStore();
 
@@ -147,12 +147,20 @@ public class FeedService {
         item.put("relation", relation);
         item.put("canRequestPartnership", canRequestPartnership);
         item.put("canOrder", canOrder);
-        item.put("stock", stock.getQuantity());
+        item.put("stock", stock.getAvailableQuantity());
         item.put("ownerBoutiqueId", store.getId());
         item.put("boutiqueAddress", store.getLocation());
         item.put("ownerBoutique", owner);
         item.put("likes", (int) likes); // int, not long: longs are serialized as strings
         item.put("liked", liked);
+        if (stock.getTransactionMode() == TransactionMode.DROPSHIPPING) {
+            Long myStockId = viewerStoreId == null ? null
+                    : stockRepository.findByProduct_IdAndStore_Id(p.getId(), viewerStoreId)
+                            .filter(s -> s.getDropshippingSource() != null
+                                    && s.getDropshippingSource().getId().equals(stock.getId()))
+                            .map(Stock::getId).orElse(null);
+            item.put("myDropshippingStockId", myStockId);
+        }
         return item;
     }
 }

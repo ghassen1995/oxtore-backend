@@ -119,13 +119,21 @@ public class MarketplaceAdapterController {
         map.put("images", images);
         map.put("price", stock.getRetailPrice());
         map.put("currency", CurrencyCatalog.orDefault(store.getCurrency()));
-        map.put("stock", stock.getQuantity());
+        map.put("stock", stock.getAvailableQuantity());
         map.put("boutique", store.getStoreName());
         map.put("boutiqueId", store.getId());
         map.put("boutiqueAddress", store.getLocation());
         map.put("transactionMode", TransactionMode.apiValueOf(stock.getTransactionMode()));
         map.put("relation", view.relationTo(store.getId()));
         map.put("canOrder", view.canOrder(stock));
+        if (stock.getTransactionMode() == TransactionMode.DROPSHIPPING) {
+            Long myStockId = view.activeStoreId() == null ? null
+                    : stockRepository.findByProduct_IdAndStore_Id(p.getId(), view.activeStoreId())
+                            .filter(s -> s.getDropshippingSource() != null
+                                    && s.getDropshippingSource().getId().equals(stock.getId()))
+                            .map(Stock::getId).orElse(null);
+            map.put("myDropshippingStockId", myStockId);
+        }
         return map;
     }
 }

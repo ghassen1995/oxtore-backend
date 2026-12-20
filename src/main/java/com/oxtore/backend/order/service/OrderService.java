@@ -85,9 +85,9 @@ public class OrderService {
         BigDecimal clientFee = request.deliveryFee() == null ? BigDecimal.ZERO : request.deliveryFee();
         if (clientFee.signum() < 0) throw ApiException.validation("deliveryFee", "Delivery fee can't be negative");
 
-        // boutiqueId -> (productId -> quantity), in cart order, the same product added twice merged;
-        // lineIndex keeps the first request index of each (boutique, product) line for error reporting.
-        Map<Long, Map<Long, Integer>> byStore = new LinkedHashMap<>();
+        // boutiqueId (the storefront the buyer saw) -> (productId -> quantity), in cart order, the same
+        // product added twice merged; lineIndex keeps the first request index of each line for error reporting.
+        Map<Long, Map<Long, Integer>> byStorefront = new LinkedHashMap<>();
         Map<String, Integer> lineIndex = new HashMap<>();
         for (int i = 0; i < request.items().size(); i++) {
             PlaceOrderRequest.Item item = request.items().get(i);
@@ -97,15 +97,40 @@ public class OrderService {
             if (item.quantity() == null || item.quantity() <= 0) {
                 throw ApiException.validation("items[" + i + "]", "Quantity must be at least 1");
             }
-            byStore.computeIfAbsent(item.boutiqueId(), k -> new LinkedHashMap<>())
+            byStorefront.computeIfAbsent(item.boutiqueId(), k -> new LinkedHashMap<>())
                     .merge(item.productId(), item.quantity(), Integer::sum);
             lineIndex.putIfAbsent(item.boutiqueId() + ":" + item.productId(), i);
         }
 
         StoreRelations.View buyer = storeRelations.forUser(buyerId);
 
+        // Resolve every line's stock and the store that actually fulfils it — a dropshipping item bought from
+        // a reseller's storefront is fulfilled (and confirmed) by its source, not the reseller, so it ends up
+        // in a different order even when bought alongside the reseller's own items from the same storefront.
+        record ResolvedLine(Stock stock, int quantity) {
+            Store fulfillingStore() {
+                Stock source = stock.getDropshippingSource();
+                return source != null ? source.getStore() : stock.getStore();
+            }
+        }
+        Map<Long, List<ResolvedLine>> byFulfillingStore = new LinkedHashMap<>();
+        for (Map.Entry<Long, Map<Long, Integer>> storefrontEntry : byStorefront.entrySet()) {
+            for (Map.Entry<Long, Integer> line : storefrontEntry.getValue().entrySet()) {
+                String field = "items[" + lineIndex.get(storefrontEntry.getKey() + ":" + line.getKey()) + "]";
+                Stock stock = orderableStock(line.getKey(), storefrontEntry.getKey(), line.getValue(), field);
+                if (!buyer.canOrder(stock)) {
+                    throw new ApiException(HttpStatus.FORBIDDEN, "CONSIGNMENT_NOT_ALLOWED",
+                            "%s is reserved for partner resellers of %s".formatted(
+                                    stock.getProduct().getProductName(), stock.getStore().getStoreName()), field);
+                }
+                ResolvedLine resolved = new ResolvedLine(stock, line.getValue());
+                byFulfillingStore.computeIfAbsent(resolved.fulfillingStore().getId(), k -> new ArrayList<>())
+                        .add(resolved);
+            }
+        }
+
         List<CustomerOrder> orders = new ArrayList<>();
-        for (Map.Entry<Long, Map<Long, Integer>> storeEntry : byStore.entrySet()) {
+        for (List<ResolvedLine> lines : byFulfillingStore.values()) {
             CustomerOrder order = CustomerOrder.builder()
                     .reference(newReference())
                     .buyerId(buyerId)
@@ -116,24 +141,20 @@ public class OrderService {
                     .deliveryCity(city)
                     .deliveryAddress(address)
                     .note(note)
+                    .store(lines.get(0).fulfillingStore())
                     .build();
 
             BigDecimal subtotal = BigDecimal.ZERO;
-            for (Map.Entry<Long, Integer> line : storeEntry.getValue().entrySet()) {
-                String field = "items[" + lineIndex.get(storeEntry.getKey() + ":" + line.getKey()) + "]";
-                Stock stock = orderableStock(line.getKey(), storeEntry.getKey(), line.getValue(), field);
-                if (!buyer.canOrder(stock)) {
-                    throw new ApiException(HttpStatus.FORBIDDEN, "CONSIGNMENT_NOT_ALLOWED",
-                            "%s is reserved for partner resellers of %s".formatted(
-                                    stock.getProduct().getProductName(), stock.getStore().getStoreName()), field);
-                }
-                order.setStore(stock.getStore());
-                BigDecimal lineTotal = stock.getRetailPrice().multiply(BigDecimal.valueOf(line.getValue()));
+            for (ResolvedLine line : lines) {
+                Stock stock = line.stock();
+                // The price stays the storefront's own (source price + margin for a dropshipping listing);
+                // only fulfilment (order.store, above) moves to the source.
+                BigDecimal lineTotal = stock.getRetailPrice().multiply(BigDecimal.valueOf(line.quantity()));
                 order.addItem(CustomerOrderItem.builder()
                         .product(stock.getProduct())
                         .productName(stock.getProduct().getProductName())
                         .unitPrice(stock.getRetailPrice())
-                        .quantity(line.getValue())
+                        .quantity(line.quantity())
                         .lineTotal(lineTotal)
                         .build());
                 subtotal = subtotal.add(lineTotal);
@@ -231,9 +252,10 @@ public class OrderService {
                 Stock stock = stockRepository.findByProduct_IdAndStore_Id(item.getProduct().getId(), storeId)
                         .orElseThrow(() -> new IllegalStateException(
                                 "%s is no longer in this boutique's stock".formatted(item.getProductName())));
-                if (stock.getQuantity() < item.getQuantity()) {
+                int available = stock.getAvailableQuantity();
+                if (available < item.getQuantity()) {
                     throw new IllegalStateException("Not enough stock for %s: %d left, the order needs %d"
-                            .formatted(item.getProductName(), stock.getQuantity(), item.getQuantity()));
+                            .formatted(item.getProductName(), available, item.getQuantity()));
                 }
                 stockService.recordSale(stock.getId(), item.getQuantity(), userId);
             }
@@ -263,11 +285,12 @@ public class OrderService {
                 .filter(s -> s.getRetailPrice() != null)
                 .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "PRODUCT_UNAVAILABLE",
                         "A product in your cart is no longer available", field));
-        if (stock.getQuantity() < quantity) {
+        int available = stock.getAvailableQuantity();
+        if (available < quantity) {
             Product p = stock.getProduct();
-            throw new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK", stock.getQuantity() == 0
+            throw new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK", available == 0
                     ? "%s is out of stock".formatted(p.getProductName())
-                    : "Only %d left of %s".formatted(stock.getQuantity(), p.getProductName()), field);
+                    : "Only %d left of %s".formatted(available, p.getProductName()), field);
         }
         return stock;
     }

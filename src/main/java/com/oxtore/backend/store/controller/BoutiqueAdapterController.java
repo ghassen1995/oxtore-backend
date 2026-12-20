@@ -6,6 +6,9 @@ import com.oxtore.backend.common.security.StoreAccess;
 import com.oxtore.backend.common.validation.InputRules;
 import com.oxtore.backend.identity.enums.UserRole;
 import com.oxtore.backend.identity.repository.IdentityRepository;
+import com.oxtore.backend.notification.enums.NotificationType;
+import com.oxtore.backend.notification.service.NotificationRecipients;
+import com.oxtore.backend.notification.service.NotificationService;
 import com.oxtore.backend.product.DTOs.CreateProductRequest;
 import com.oxtore.backend.product.DTOs.WholesalePriceTierRequest;
 import com.oxtore.backend.product.entity.Product;
@@ -13,6 +16,7 @@ import com.oxtore.backend.product.enums.*;
 import com.oxtore.backend.product.mapper.AngularProductShapeMapper;
 import com.oxtore.backend.product.service.ProductInputRules;
 import com.oxtore.backend.product.service.ProductService;
+import jakarta.persistence.EntityNotFoundException;
 import com.oxtore.backend.staff.entity.StoreStaff;
 import com.oxtore.backend.staff.enums.StaffRole;
 import com.oxtore.backend.staff.repository.StoreStaffRepository;
@@ -63,6 +67,8 @@ public class BoutiqueAdapterController {
     private final IdentityRepository identityRepository;
     private final CurrencyCatalog currencyCatalog;
     private final com.oxtore.backend.stock.repository.StockActivityRepository stockActivityRepository;
+    private final NotificationService notificationService;
+    private final NotificationRecipients notificationRecipients;
 
     // ─── Boutiques ─────────────────────────────────────────────────────
 
@@ -279,12 +285,88 @@ public class BoutiqueAdapterController {
                 .filter(s -> s.getSaleType() != null && s.getSaleType().isWholesale())
                 .sorted(Comparator.comparing((Stock s) -> s.getStore().getStoreName())
                         .thenComparing(s -> s.getProduct().getProductName()))
-                .map(this::toNetworkProductShape)
+                .map(s -> toNetworkProductShape(s, id))
                 .toList();
         return ResponseEntity.ok(Map.of("data", data, "meta", Map.of("total", data.size())));
     }
 
-    private Map<String, Object> toNetworkProductShape(Stock stock) {
+    /**
+     * "Afficher dans ma boutique": {@code boutiqueId} (an accepted reseller of the dropshipping product's
+     * source) adds it to its own catalog — unlike a consignment {@code SupplyRequest}, this needs no approval
+     * from the source (only notified) and moves no stock: the new listing always reads the source's live
+     * quantity (see {@link Stock#getAvailableQuantity()}), shared by every reseller carrying it. Idempotent:
+     * adding the same source stock again just returns the existing listing.
+     */
+    @Transactional
+    @PostMapping("/{boutiqueId}/dropshipping-listings")
+    public ResponseEntity<?> addDropshippingListing(@PathVariable("boutiqueId") Long boutiqueId,
+                                                     @RequestBody Map<String, Object> body, HttpServletRequest http) {
+        Long userId = StoreAccess.currentUserId(http);
+        storeAccess.require(userId, boutiqueId, StoreAccess.MANAGERS);
+
+        Object rawId = body.get("sourceStockId");
+        Long sourceStockId = rawId == null ? null : Long.valueOf(String.valueOf(rawId));
+        if (sourceStockId == null) throw ApiException.validation("sourceStockId", "sourceStockId is required");
+
+        Stock sourceStock = stockRepository.findById(sourceStockId)
+                .orElseThrow(() -> ApiException.notFound("PRODUCT_NOT_FOUND", "Product not found"));
+        if (sourceStock.getTransactionMode() != TransactionMode.DROPSHIPPING) {
+            throw ApiException.validation("sourceStockId", "This product isn't offered as dropshipping");
+        }
+        Long sourceStoreId = sourceStock.getStore().getId();
+        if (sourceStoreId.equals(boutiqueId)) {
+            throw ApiException.validation("sourceStockId", "A boutique can't add its own product to itself");
+        }
+        boolean accepted = resellerRelationRepository
+                .findByResellerStore_IdAndStatus(boutiqueId, ResellerRelationStatus.ACCEPTED).stream()
+                .anyMatch(r -> r.getSourceStore().getId().equals(sourceStoreId));
+        if (!accepted) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "NOT_AN_ACCEPTED_RESELLER",
+                    "Only an accepted reseller of this boutique can add its dropshipping products", "sourceStockId");
+        }
+
+        Optional<Stock> existing = stockRepository
+                .findByProduct_IdAndStore_Id(sourceStock.getProduct().getId(), boutiqueId);
+        if (existing.isPresent()) {
+            return ResponseEntity.ok(productShapeMapper.toShape(sourceStock.getProduct(), existing.get()));
+        }
+
+        Store resellerStore = storeRepository.findById(boutiqueId)
+                .orElseThrow(() -> new EntityNotFoundException("Boutique not found: " + boutiqueId));
+        BigDecimal margin = sourceStock.getResellerMargin() != null ? sourceStock.getResellerMargin() : BigDecimal.ZERO;
+        Stock listing = Stock.builder()
+                .product(sourceStock.getProduct())
+                .store(resellerStore)
+                .quantity(0)
+                .saleType(SaleType.RETAIL)
+                .transactionMode(TransactionMode.DIRECT_SALE)
+                .publicListing(true)
+                .retailPrice(sourceStock.getRetailPrice().add(margin))
+                .resellerMargin(sourceStock.getResellerMargin())
+                .dropshippingSource(sourceStock)
+                .build();
+        stockRepository.save(listing);
+
+        notificationService.notify(
+                notificationRecipients.supervisorsOf(sourceStoreId),
+                userId,
+                NotificationType.STOCK,
+                "Nouveau revendeur en dropshipping",
+                "%s a ajouté « %s » à sa boutique".formatted(
+                        resellerStore.getStoreName(), sourceStock.getProduct().getProductName()),
+                "storefront-outline",
+                Map.of("productId", String.valueOf(sourceStock.getProduct().getId()),
+                        "fromBoutiqueId", String.valueOf(boutiqueId)));
+
+        return ResponseEntity.status(201).body(productShapeMapper.toShape(sourceStock.getProduct(), listing));
+    }
+
+    /**
+     * {@code viewerBoutiqueId}: the reseller browsing this list, used to say whether it already carries a
+     * dropshipping offer under {@code myDropshippingStockId} (so the app can show "add to my boutique" or
+     * "view in my boutique" accordingly).
+     */
+    private Map<String, Object> toNetworkProductShape(Stock stock, Long viewerBoutiqueId) {
         Product p = stock.getProduct();
         Store store = stock.getStore();
         List<String> images = imageUrlResolver.urls(p);
@@ -295,6 +377,7 @@ public class BoutiqueAdapterController {
 
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", p.getId());
+        map.put("stockId", stock.getId());
         map.put("name", p.getProductName());
         map.put("description", p.getDescription() != null ? p.getDescription() : "");
         map.put("category", p.getCategory() != null ? p.getCategory() : "all");
@@ -314,7 +397,13 @@ public class BoutiqueAdapterController {
         map.put("createdAt", p.getCreatedAt());
         map.put("boutiqueAddress", store.getLocation());
         map.put("ownerBoutique", ownerBoutique);
-        map.put("stockItems", List.of(Map.of("quantity", stock.getQuantity(), "boutiqueId", store.getId())));
+        map.put("stockItems", List.of(Map.of("quantity", stock.getAvailableQuantity(), "boutiqueId", store.getId())));
+        if (stock.getTransactionMode() == TransactionMode.DROPSHIPPING) {
+            Long myStockId = stockRepository.findByProduct_IdAndStore_Id(p.getId(), viewerBoutiqueId)
+                    .filter(s -> s.getDropshippingSource() != null && s.getDropshippingSource().getId().equals(stock.getId()))
+                    .map(Stock::getId).orElse(null);
+            map.put("myDropshippingStockId", myStockId);
+        }
         return map;
     }
 

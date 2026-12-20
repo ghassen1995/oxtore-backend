@@ -56,7 +56,8 @@ public class StockReportController {
     private Map<String, Object> toStockItem(Stock stock, Long boutiqueId, Map<Long, String> sourceNames) {
         Product p = stock.getProduct();
         boolean sourced = !p.getStoreId().equals(boutiqueId);
-        int quantity = stock.getQuantity() != null ? stock.getQuantity() : 0;
+        Integer available = stock.getAvailableQuantity();
+        int quantity = available != null ? available : 0;
 
         Map<String, Object> product = new LinkedHashMap<>();
         product.put("name", p.getProductName());

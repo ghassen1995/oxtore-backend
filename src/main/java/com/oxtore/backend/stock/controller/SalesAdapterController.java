@@ -183,8 +183,8 @@ public class SalesAdapterController {
         map.put("wholesaleTiers", List.of());
         map.put("commissions", List.of());
         map.put("stock", List.of(Map.of(
-                "quantity", stock.getQuantity(),
-                "available", stock.getQuantity(),
+                "quantity", stock.getAvailableQuantity(),
+                "available", stock.getAvailableQuantity(),
                 "safetyStock", 0,
                 "reorderLevel", 0,
                 "status", "in_stock")));

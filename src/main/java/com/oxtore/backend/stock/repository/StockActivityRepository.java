@@ -42,4 +42,25 @@ public interface StockActivityRepository extends JpaRepository<StockActivity, Lo
             order by a.soldAt asc, a.id asc
             """)
     List<StockActivity> findSalesOfSourcedProducts(@Param("resellerStoreId") Long resellerStoreId);
+
+    /** Dropshipping sales of the source store's products, through any (or one) reseller's own listing, oldest
+     *  first — the source owes the reseller the margin on each of these (see DropshippingSettlementService). */
+    @Query("""
+            select a from StockActivity a join fetch a.stock s join fetch s.product p
+              join fetch s.store st join s.dropshippingSource src
+            where src.store.id = :sourceStoreId
+              and (:resellerStoreId is null or st.id = :resellerStoreId)
+            order by a.soldAt asc, a.id asc
+            """)
+    List<StockActivity> findDropshippingSalesForSource(@Param("sourceStoreId") Long sourceStoreId,
+                                                        @Param("resellerStoreId") Long resellerStoreId);
+
+    /** Dropshipping sales the reseller store made of any source's products, oldest first. */
+    @Query("""
+            select a from StockActivity a join fetch a.stock s join fetch s.product p
+              join fetch s.store st join s.dropshippingSource src
+            where st.id = :resellerStoreId
+            order by a.soldAt asc, a.id asc
+            """)
+    List<StockActivity> findDropshippingSalesForReseller(@Param("resellerStoreId") Long resellerStoreId);
 }
