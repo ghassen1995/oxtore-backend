@@ -79,7 +79,7 @@ public class Stock {
      * visible exactly as it always was. Named {@code publicListing} (not {@code isPublic}) so Lombok's
      * getter is unambiguous: {@code isPublicListing()}.
      */
-    @Column(name = "is_public", nullable = false)
+    @Column(name = "is_public", nullable = false, columnDefinition = "boolean not null default true")
     @Builder.Default
     private boolean publicListing = true;
 
