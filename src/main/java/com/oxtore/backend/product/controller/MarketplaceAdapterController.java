@@ -133,6 +133,7 @@ public class MarketplaceAdapterController {
                                     && s.getDropshippingSource().getId().equals(stock.getId()))
                             .map(Stock::getId).orElse(null);
             map.put("myDropshippingStockId", myStockId);
+            map.put("resellerMargin", stock.getResellerMargin());
         }
         return map;
     }
