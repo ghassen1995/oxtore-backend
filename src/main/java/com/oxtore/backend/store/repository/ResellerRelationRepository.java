@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,5 +38,14 @@ public interface ResellerRelationRepository extends JpaRepository<ResellerRelati
               and r.status = com.oxtore.backend.store.enums.ResellerRelationStatus.ACCEPTED
             """)
     long countNetworkMembers(@Param("storeId") Long storeId);
+
+    /** The other side of every relation {@code storeId} already has (either direction) in one of {@code statuses}. */
+    @Query("""
+            select distinct case when r.sourceStore.id = :storeId then r.resellerStore.id else r.sourceStore.id end
+            from ResellerRelation r
+            where (r.sourceStore.id = :storeId or r.resellerStore.id = :storeId)
+              and r.status in :statuses
+            """)
+    List<Long> findRelatedStoreIds(@Param("storeId") Long storeId, @Param("statuses") Collection<ResellerRelationStatus> statuses);
 
 }

@@ -159,17 +159,24 @@ public class BoutiqueAdapterController {
                 .orElseThrow(() -> ApiException.notFound("BOUTIQUE_NOT_FOUND", "Boutique not found"));
     }
 
+    /**
+     * Boutiques {@code id} (the caller's active shop) could still start a reseller relation with: every other
+     * store except those it's already tied to by a pending or accepted {@link ResellerRelation}, either direction.
+     * A declined/revoked relation doesn't hide its other side — that store can be rediscovered and asked again.
+     */
     @Transactional(readOnly = true)
-    @GetMapping("/discoverable")
-    public ResponseEntity<Map<String, Object>> getDiscoverable(HttpServletRequest http) {
+    @GetMapping("/{id}/discoverable")
+    public ResponseEntity<Map<String, Object>> getDiscoverable(@PathVariable("id") Long id, HttpServletRequest http) {
         Long userId = StoreAccess.currentUserId(http);
+        storeAccess.requireMemberOfAll(userId, List.of(id));
         Viewer viewer = viewer(userId);
-        List<Long> myStoreIds = storeStaffRepository.findAllByUserId(userId).stream()
-                .map(s -> s.getStore().getId())
-                .toList();
+
+        List<Long> relatedStoreIds = resellerRelationRepository.findRelatedStoreIds(
+                id, List.of(ResellerRelationStatus.PENDING, ResellerRelationStatus.ACCEPTED));
 
         List<BoutiqueResponse> data = storeRepository.findAll().stream()
-                .filter(s -> !myStoreIds.contains(s.getId()))
+                .filter(s -> !s.getId().equals(id))
+                .filter(s -> !relatedStoreIds.contains(s.getId()))
                 .map(s -> toFullResponse(s, viewer))
                 .toList();
 
