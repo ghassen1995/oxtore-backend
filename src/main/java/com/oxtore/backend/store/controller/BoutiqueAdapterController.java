@@ -67,6 +67,8 @@ public class BoutiqueAdapterController {
     private final IdentityRepository identityRepository;
     private final CurrencyCatalog currencyCatalog;
     private final com.oxtore.backend.stock.repository.StockActivityRepository stockActivityRepository;
+    private final com.oxtore.backend.stock.repository.DropshippingPayoutRepository dropshippingPayoutRepository;
+    private final com.oxtore.backend.stock.repository.ResellerPaymentRepository resellerPaymentRepository;
     private final NotificationService notificationService;
     private final NotificationRecipients notificationRecipients;
 
@@ -433,10 +435,17 @@ public class BoutiqueAdapterController {
                 .toList();
 
         // Card stats: items on offer, network members (boutiques linked by an accepted partnership, the app's
-        // "network members" label, sent in employeeCount), turnover (total of recorded sales).
+        // "network members" label, sent in employeeCount), wallet (money actually this store's, not gross sales
+        // volume): its own sales it's paid for in full right away, plus settlement money it has received, minus
+        // settlement money it has paid out — a dropshipping/consignment sale on its own moves nothing here until
+        // the matching payout/payment is recorded (see StockActivityRepository.sumSalesByStoreId).
         int productCount = (int) stockRepository.countActiveByStoreId(store.getId());
         int networkMembers = (int) resellerRelationRepository.countNetworkMembers(store.getId());
-        BigDecimal turnover = stockActivityRepository.sumSalesByStoreId(store.getId());
+        BigDecimal turnover = stockActivityRepository.sumSalesByStoreId(store.getId())
+                .add(dropshippingPayoutRepository.sumAmountByResellerStoreId(store.getId()))
+                .add(resellerPaymentRepository.sumAmountBySourceStoreId(store.getId()))
+                .subtract(dropshippingPayoutRepository.sumAmountBySourceStoreId(store.getId()))
+                .subtract(resellerPaymentRepository.sumAmountByResellerStoreId(store.getId()));
 
         // A hidden number is left out of the response itself, not only hidden by the app.
         boolean seesPhone = store.isShowPhone() || viewer.platformAdmin() || viewer.memberOf().contains(store.getId());

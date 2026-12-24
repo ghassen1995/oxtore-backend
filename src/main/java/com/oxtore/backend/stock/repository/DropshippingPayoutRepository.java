@@ -31,4 +31,12 @@ public interface DropshippingPayoutRepository extends JpaRepository<Dropshipping
     List<DropshippingPayout> findForReseller(@Param("resellerStoreId") Long resellerStoreId);
 
     Optional<DropshippingPayout> findByIdAndSourceStore_Id(Long id, Long sourceStoreId);
+
+    /** Margin actually paid out to this reseller, 0 when none — it's their wallet going up. */
+    @Query("select coalesce(sum(p.amount), 0) from DropshippingPayout p where p.resellerStore.id = :resellerStoreId")
+    java.math.BigDecimal sumAmountByResellerStoreId(@Param("resellerStoreId") Long resellerStoreId);
+
+    /** Margin this source has paid out, 0 when none — it's their wallet going down. */
+    @Query("select coalesce(sum(p.amount), 0) from DropshippingPayout p where p.sourceStore.id = :sourceStoreId")
+    java.math.BigDecimal sumAmountBySourceStoreId(@Param("sourceStoreId") Long sourceStoreId);
 }

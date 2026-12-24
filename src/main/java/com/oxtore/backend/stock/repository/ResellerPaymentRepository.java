@@ -31,4 +31,12 @@ public interface ResellerPaymentRepository extends JpaRepository<ResellerPayment
     List<ResellerPayment> findForReseller(@Param("resellerStoreId") Long resellerStoreId);
 
     Optional<ResellerPayment> findByIdAndSourceStore_Id(Long id, Long sourceStoreId);
+
+    /** Consignment payments actually received by this source, 0 when none — it's their wallet going up. */
+    @Query("select coalesce(sum(p.amount), 0) from ResellerPayment p where p.sourceStore.id = :sourceStoreId")
+    java.math.BigDecimal sumAmountBySourceStoreId(@Param("sourceStoreId") Long sourceStoreId);
+
+    /** Consignment payments this reseller has made, 0 when none — it's their wallet going down. */
+    @Query("select coalesce(sum(p.amount), 0) from ResellerPayment p where p.resellerStore.id = :resellerStoreId")
+    java.math.BigDecimal sumAmountByResellerStoreId(@Param("resellerStoreId") Long resellerStoreId);
 }

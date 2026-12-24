@@ -15,10 +15,13 @@ public interface StockActivityRepository extends JpaRepository<StockActivity, Lo
 
     List<StockActivity> findByStock_Store_IdOrderBySoldAtDesc(Long boutiqueId);
 
-    /** Turnover of a store: total of its recorded sales (quantity × unit price), 0 when none. */
+    /** Turnover of a store from sales it's immediately paid in full for (quantity × unit price), 0 when none.
+     *  Excludes dropshipping sales: that cash isn't the reseller's until the source pays out the margin
+     *  (see BoutiqueAdapterController's wallet computation, which adds payouts/payments back in). */
     @Query("""
             select coalesce(sum(a.quantitySold * a.unitPrice), 0) from StockActivity a
             where a.stock.store.id = :storeId and a.quantitySold is not null and a.unitPrice is not null
+              and a.stock.dropshippingSource is null
             """)
     java.math.BigDecimal sumSalesByStoreId(@Param("storeId") Long storeId);
 
