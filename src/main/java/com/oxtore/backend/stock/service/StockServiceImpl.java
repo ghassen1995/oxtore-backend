@@ -7,6 +7,9 @@ import com.oxtore.backend.product.entity.Product;
 import com.oxtore.backend.product.entity.WholesalePriceTier;
 import com.oxtore.backend.product.enums.SaleType;
 import com.oxtore.backend.product.enums.TransactionMode;
+import com.oxtore.backend.notification.enums.NotificationType;
+import com.oxtore.backend.notification.service.NotificationRecipients;
+import com.oxtore.backend.notification.service.NotificationService;
 import com.oxtore.backend.product.exceptions.MarketPriceNotAllowedException;
 import com.oxtore.backend.product.exceptions.WholeSaleIsEmptyException;
 import com.oxtore.backend.product.exceptions.WholeSaleIsNotAllowedException;
@@ -28,15 +31,20 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @AllArgsConstructor
 public class StockServiceImpl implements StockService {
 
+    private static final String ICON = "cash-outline";
+
     private final StockRepository stockRepository;
     private final ProductRepository productRepository;
     private final StoreRepository storeRepository;
     private final StockActivityRepository stockActivityRepository;
+    private final NotificationService notificationService;
+    private final NotificationRecipients notificationRecipients;
 
     @Override
     @Transactional
@@ -135,7 +143,31 @@ public class StockServiceImpl implements StockService {
                 .settlementStatus(stock.getDropshippingSource() == null && owesSource(stock)
                         ? SettlementStatus.UNSETTLED : SettlementStatus.SETTLED)
                 .build();
-        return stockActivityRepository.save(activity);
+        StockActivity saved = stockActivityRepository.save(activity);
+        if (stock.getDropshippingSource() != null) {
+            notifyDropshippingSale(stock, saved);
+        }
+        return saved;
+    }
+
+    /** The reseller earns a margin on every dropshipping sale, paid out later by the source
+     *  (see DropshippingSettlementService) — let them know right away, not just once the source pays up.
+     *  No actor to exclude: in a small boutique the manager who rang up the sale IS the recipient, and
+     *  they should still be told they just earned a margin on it. */
+    private void notifyDropshippingSale(Stock resellerStock, StockActivity sale) {
+        Store sourceStore = resellerStock.getDropshippingSource().getStore();
+        BigDecimal margin = DropshippingSettlementService.marginOf(sale);
+        notificationService.notify(
+                notificationRecipients.supervisorsOf(resellerStock.getStore().getId()),
+                null,
+                NotificationType.COMMISSION,
+                "Vente en dropshipping",
+                "%d × %s vendu(s) · vous gagnez %s".formatted(
+                        sale.getQuantitySold(), resellerStock.getProduct().getProductName(),
+                        margin.stripTrailingZeros().toPlainString()),
+                ICON,
+                Map.of("sourceStoreId", String.valueOf(sourceStore.getId()),
+                        "resellerStoreId", String.valueOf(resellerStock.getStore().getId())));
     }
 
     @Override

@@ -156,6 +156,7 @@ public class OrderService {
                         .unitPrice(stock.getRetailPrice())
                         .quantity(line.quantity())
                         .lineTotal(lineTotal)
+                        .stockId(stock.getId())
                         .build());
                 subtotal = subtotal.add(lineTotal);
             }
@@ -249,9 +250,16 @@ public class OrderService {
 
         if (target == OrderStatus.CONFIRMED) {
             for (CustomerOrderItem item : order.getItems()) {
-                Stock stock = stockRepository.findByProduct_IdAndStore_Id(item.getProduct().getId(), storeId)
-                        .orElseThrow(() -> new IllegalStateException(
-                                "%s is no longer in this boutique's stock".formatted(item.getProductName())));
+                // Use the exact row resolved when the order was placed (the reseller's dropshipping-linked
+                // copy, for a dropshipped item) — re-deriving by product+store would land on the source's own
+                // stock instead and silently skip the dropshipping settlement. Older orders have no stockId.
+                Stock stock = item.getStockId() != null
+                        ? stockRepository.findById(item.getStockId())
+                                .orElseThrow(() -> new IllegalStateException(
+                                        "%s is no longer in this boutique's stock".formatted(item.getProductName())))
+                        : stockRepository.findByProduct_IdAndStore_Id(item.getProduct().getId(), storeId)
+                                .orElseThrow(() -> new IllegalStateException(
+                                        "%s is no longer in this boutique's stock".formatted(item.getProductName())));
                 int available = stock.getAvailableQuantity();
                 if (available < item.getQuantity()) {
                     throw new IllegalStateException("Not enough stock for %s: %d left, the order needs %d"
