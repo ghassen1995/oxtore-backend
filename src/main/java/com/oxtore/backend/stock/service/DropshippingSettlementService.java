@@ -68,9 +68,25 @@ public class DropshippingSettlementService {
         return new PayoutLine(p.getId(), p.getAmount(), p.getNote(), p.getPaidAt());
     }
 
+    /** One sale's history line: what was sold and the margin it earned the reseller. */
+    public record SaleLine(Long id, String productName, Integer quantitySold, BigDecimal unitPrice,
+                           BigDecimal margin, LocalDateTime soldAt) {}
+
+    private static SaleLine toSaleLine(StockActivity a) {
+        return new SaleLine(a.getId(), a.getStock().getProduct().getProductName(), a.getQuantitySold(),
+                a.getUnitPrice(), marginOf(a), a.getSoldAt());
+    }
+
+    private static List<SaleLine> toSaleLines(List<StockActivity> sales) {
+        return sales.stream()
+                .sorted(Comparator.comparing(StockActivity::getSoldAt).reversed())
+                .map(DropshippingSettlementService::toSaleLine)
+                .toList();
+    }
+
     public record ResellerBalance(Long resellerStoreId, String resellerStoreName, int totalSold,
                                   BigDecimal totalEarned, BigDecimal totalPaid, BigDecimal balance,
-                                  List<PayoutLine> payouts) {}
+                                  List<PayoutLine> payouts, List<SaleLine> sales) {}
 
     /** Source side: one entry per reseller carrying one of its dropshipping products, biggest balance first. */
     @Transactional(readOnly = true)
@@ -99,7 +115,8 @@ public class DropshippingSettlementService {
                     : resellerPayouts.get(0).getResellerStore().getStoreName();
             result.add(new ResellerBalance(resellerId, name, resellerSales.size(), earned, paid,
                     earned.subtract(paid).max(BigDecimal.ZERO),
-                    resellerPayouts.stream().map(DropshippingSettlementService::toPayoutLine).toList()));
+                    resellerPayouts.stream().map(DropshippingSettlementService::toPayoutLine).toList(),
+                    toSaleLines(resellerSales)));
         }
         result.sort(Comparator.comparing(ResellerBalance::balance).reversed());
         return result;
@@ -107,7 +124,7 @@ public class DropshippingSettlementService {
 
     public record SourceBalance(Long sourceStoreId, String sourceStoreName, int totalSold,
                                 BigDecimal totalEarned, BigDecimal totalPaid, BigDecimal balance,
-                                List<PayoutLine> payouts) {}
+                                List<PayoutLine> payouts, List<SaleLine> sales) {}
 
     /** Reseller side: one entry per source whose dropshipping products it sells, biggest balance first. */
     @Transactional(readOnly = true)
@@ -137,7 +154,8 @@ public class DropshippingSettlementService {
                     : sourcePayouts.get(0).getSourceStore().getStoreName();
             result.add(new SourceBalance(sourceId, name, sourceSales.size(), earned, paid,
                     earned.subtract(paid).max(BigDecimal.ZERO),
-                    sourcePayouts.stream().map(DropshippingSettlementService::toPayoutLine).toList()));
+                    sourcePayouts.stream().map(DropshippingSettlementService::toPayoutLine).toList(),
+                    toSaleLines(sourceSales)));
         }
         result.sort(Comparator.comparing(SourceBalance::balance).reversed());
         return result;
